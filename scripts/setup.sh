@@ -541,7 +541,7 @@ if [[ $distro == arch ]]; then
 elif [[ $distro == fedora ]]; then
     fedora_packages
 elif [[ $distro == nixos ]]; then
-    printf 'NixOS: from the configuration of the system\n'
+    printf 'From the package\n'
 else
     packages=(
         git ca-certificates
@@ -697,7 +697,7 @@ make_locale() {
     step "Locale $locale"
     if [[ $distro == nixos ]]; then
         locale -a | grep -qix "${locale%.UTF-8}.utf8" ||
-            { printf 'Add "%s/UTF-8" to i18n.extraLocales in the configuration of the system\n' "$locale" >&2; exit 1; }
+            { printf 'This computer does not have the locale %s. An administrator adds it, in Debian with: dpkg-reconfigure locales\n' "$locale" >&2; exit 1; }
     elif [[ $distro == fedora ]]; then
         # Fedora has no locale-gen: each language's locales are a glibc langpack.
         fedora_install "glibc-langpack-${locale%%_*}"
@@ -1414,7 +1414,7 @@ else
     "$w4w" session-config "$config" "$wine" "$prefix" "$shell" "$locale"
 fi
 if [[ $distro == nixos ]]; then
-    printf 'NixOS: the configuration of the system has the sessions\n'
+    printf 'The package has the sessions\n'
 elif [[ $wayland == yes && $shell == reactos ]]; then
     "$root/session/install.sh" --reactos --wayland "$labwc"
 elif [[ $wayland == yes && $shell == win7 ]]; then
@@ -1449,7 +1449,7 @@ for card in /sys/class/drm/card*/device/driver; do
 done
 xorg_conf=/etc/X11/xorg.conf.d/20-win4wine-shadowfb.conf
 if [[ $distro == nixos ]]; then
-    printf 'NixOS: nothing changed\n'
+    printf 'Nothing changed\n'
 elif [[ ${#drivers[@]} -eq 0 ]]; then
     printf 'No virtual graphics card that needs it\n'
 elif [[ $shadowfb == no ]]; then

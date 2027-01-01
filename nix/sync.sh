@@ -7,6 +7,7 @@
 # (every file in the store has the same). The prefixes and the media's files
 # are in $tree/.local too.
 #
+# build: of a package that stays in its place from version to version (package/build.sh)
 # From nix/package.nix: package, sources, version, w4w, bridge, labwc, wine, nix
 tree=${XDG_DATA_HOME:-$HOME/.local/share}/win4wine/checkout
 # put NEW DEST: DEST becomes the folder NEW, at once
@@ -23,7 +24,7 @@ sync_tree() {
     mkdir -p "$local/bin" "$local/bridge"
     exec 9> "$local/nix.lock"
     flock 9
-    if [[ $(sed -n 2p "$tree/.win4wine-nix" 2>/dev/null) != "$package" ]]; then
+    if [[ $(sed -n 2p "$tree/.win4wine-nix" 2>/dev/null) != "$package${build:+ $build}" ]]; then
         # What the copies need stays when the system is cleaned up
         # (nix-collect-garbage), and what a running session still uses until the
         # next update.
@@ -49,14 +50,14 @@ sync_tree() {
     # Wine beside the one in use; the login or win4wine-setup puts it in its place.
     file=$local/wine-install
     [[ ! -e $file.next ]] || file=$file.next
-    if [[ $(cat "$file/win4wine-store" 2>/dev/null) != "$wine" ]]; then
+    if [[ $(cat "$file/win4wine-store" 2>/dev/null) != "$wine${build:+ $build}" ]]; then
         printf 'Copying Wine to %s\n' "$local"
         copied "$wine" "$local/wine-install.unpack"
         "$w4w/bin/w4w" patch-state --digest "$tree/wine/patches" > "$local/wine-install.unpack/win4wine-patches"
-        printf '%s\n' "$wine" > "$local/wine-install.unpack/win4wine-store"
+        printf '%s\n' "$wine${build:+ $build}" > "$local/wine-install.unpack/win4wine-store"
         put "$local/wine-install.unpack" "$local/wine-install.next"
         "$w4w/bin/w4w" wine-install --take "$local/wine-install" || true
     fi
-    printf '%s\n%s\n' "$version" "$package" > "$tree/.win4wine-nix"  # last: all of it is there
+    printf '%s\n%s\n' "$version" "$package${build:+ $build}" > "$tree/.win4wine-nix"  # last: all of it is there
     exec 9>&-
 }
