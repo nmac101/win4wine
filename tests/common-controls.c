@@ -1,5 +1,6 @@
 /* Checks of Wine's common controls. Build with MinGW, run under Wine or Windows:
  *   i686-w64-mingw32-gcc -municode -o common-controls.exe tests/common-controls.c -lcomctl32 -lgdi32 -luser32
+ * (Under Wine with WIN4WINE_EXTERNAL_SHELL=1: the focus cues are only kept in a session.)
  * Every line says PASS or FAIL; the exit code is the number of failures. */
 #define _WIN32_IE 0x0600
 #define _WIN32_WINNT 0x0600
@@ -108,12 +109,16 @@ static void tree_view(HWND parent)
     TVINSERTSTRUCTW item = {TVI_ROOT, TVI_LAST, {{TVIF_TEXT}}};
     item.item.pszText = (WCHAR *)L"item";
     SendMessageW(tree, TVM_SELECTITEM, TVGN_CARET, SendMessageW(tree, TVM_INSERTITEMW, 0, (LPARAM)&item));
+    BOOL cues = FALSE;
+    SystemParametersInfoW(SPI_GETKEYBOARDCUES, 0, &cues, 0);
+    SystemParametersInfoW(SPI_SETKEYBOARDCUES, 0, FALSE, 0); /* hiding is refused while they are always shown */
     SetFocus(tree);
     SendMessageW(tree, WM_UPDATEUISTATE, MAKELONG(UIS_CLEAR, UISF_HIDEFOCUS), 0);
     print(tree, shown);
     SendMessageW(tree, WM_UPDATEUISTATE, MAKELONG(UIS_SET, UISF_HIDEFOCUS), 0);
     print(tree, hidden);
-    check(GetFocus() == tree && memcmp(shown, hidden, sizeof(shown)), "a tree view hides its focus rectangle when told to", 0);
+    check(GetFocus() == tree && memcmp(shown, hidden, sizeof(shown)), "a tree view hides its focus rectangle when told to", (GetFocus() == tree) | SendMessageW(tree, WM_QUERYUISTATE, 0, 0) << 4);
+    SystemParametersInfoW(SPI_SETKEYBOARDCUES, 0, IntToPtr(cues), 0);
     DestroyWindow(tree);
 }
 

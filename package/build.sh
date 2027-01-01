@@ -2,21 +2,22 @@
 # build.sh DOWNLOADS OUT: win4wine as a part of another package, in the folder OUT,
 # which may be moved anywhere. DOWNLOADS keeps the files of the release.
 #
-# The release's own builds are used, checked against package/SHA256SUMS: this fork
-# changes nothing that goes into them. (Once it does: wine/build.sh,
-# bridge-wm/build.sh and w4w/build.sh, and take their output here.)
+# Builds are downloaded, checked against package/SHA256SUMS: those of win4wine's
+# release, and this fork's own Wine, which has more patches (README.md here).
 #
 # It is laid out for nix/sync.sh, which already does what a package needs: the
 # programs are the system's, and each user has a copy with their own Windows files.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 downloads=${1:?usage: package/build.sh DOWNLOADS OUT} out=${2:?usage: package/build.sh DOWNLOADS OUT}
-release=v0.22.0
+release=v0.22.0 fork=v0.22.0-yesterdesk.1
 mkdir -p "$downloads"
 while read -r sum name; do
     file=$downloads/$name
     if ! sha256sum --status -c - <<< "$sum  $file" 2>/dev/null; then
-        curl -fsSL --retry 3 -o "$file" "https://github.com/win4wine/win4wine/releases/download/$release/$name"
+        from=win4wine/win4wine/releases/download/$release
+        [[ $name != *"$fork"* ]] || from=nmac101/win4wine/releases/download/$fork
+        curl -fsSL --retry 3 -o "$file" "https://github.com/$from/$name"
         sha256sum --quiet -c - <<< "$sum  $file"
     fi
 done < "$root/package/SHA256SUMS"
@@ -26,9 +27,9 @@ for folder in bridge-wm greeter prefix resources scripts session wayland wine xp
     cp -r "$root/$folder" "$out/sources/"
 done
 install -m755 "$downloads/w4w-linux-amd64" "$out/w4w/bin/w4w"
-for part in bridge wine; do
-    mkdir "$out/$part"
-    tar -C "$out/$part" --strip-components=1 -xJf "$downloads/win4wine-$part-$release-linux-amd64.tar.xz"
+for part in "bridge-$release" "wine-$fork"; do
+    mkdir "$out/${part%%-*}"
+    tar -C "$out/${part%%-*}" --strip-components=1 -xJf "$downloads/win4wine-$part-linux-amd64.tar.xz"
 done
 cp "$root/LICENSE" "$out/"
 [[ $("$out/w4w/bin/w4w" patch-state --digest "$root/wine/patches") == "$(cat "$out/wine/win4wine-patches")" ]] ||
