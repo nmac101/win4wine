@@ -1,0 +1,98 @@
+From: the LiberNT contributors <https://github.com/LiberNT/LiberNT>
+Subject: [PATCH] comctl32: Rebar height, system colors and shared cursors.
+
+Purpose: programs with a rebar lay out the space around it, and follow a
+change of the color scheme.
+Wine before: RB_SIZETORECT ignored RBSTR_CHANGERECT, so the caller never
+learned the height; WM_SYSCOLORCHANGE left the band text and face in the
+old colors; a band without cyIntegral could leave its minimum and maximum
+height; closing a rebar called DestroyCursor on shared system cursors.
+Change: each of the four. The height limit is also in Wine 11.15
+(36f5ab876f67, bug 58683).
+Evidence: tests/common-controls.c (the height; the others by reading).
+Scope: every program that uses Wine's own controls or dialogs.
+From: LiberNT commits 3e0d75e6b, 254339203, 835d34b53, 9e565a8fd, in files that stay under
+the LGPL 2.1 or later.
+---
+ dlls/comctl32/rebar.c | 21 +++++++++++++++------
+ include/commctrl.h    |  1 +
+ 2 files changed, 16 insertions(+), 6 deletions(-)
+
+diff --git a/dlls/comctl32/rebar.c b/dlls/comctl32/rebar.c
+index 27270a9..1b6e276 100644
+--- a/dlls/comctl32/rebar.c
++++ b/dlls/comctl32/rebar.c
+@@ -465,7 +465,11 @@ static int round_child_height(const REBAR_BAND *lpBand, int cyHeight)
+ {
+     int cy = 0;
+     if (lpBand->cyIntegral == 0)
++    {
++        cyHeight = max(cyHeight, (int)lpBand->cyMinChild);
++        cyHeight = min(cyHeight, (int)lpBand->cyMaxChild);
+         return cyHeight;
++    }
+     cy = max(cyHeight - (int)lpBand->cyMinChild, 0);
+     cy = lpBand->cyMinChild + (cy/lpBand->cyIntegral) * lpBand->cyIntegral;
+     cy = min(cy, lpBand->cyMaxChild);
+@@ -2920,12 +2924,19 @@ REBAR_ShowBand (REBAR_INFO *infoPtr, INT iBand, BOOL show)
+ 
+ 
+ static LRESULT
+-REBAR_SizeToRect (REBAR_INFO *infoPtr, const RECT *lpRect)
++REBAR_SizeToRect (REBAR_INFO *infoPtr, WPARAM flags, RECT *lpRect)
+ {
+     if (!lpRect) return FALSE;
+ 
+     TRACE("[%s]\n", wine_dbgstr_rect(lpRect));
+     REBAR_SizeToHeight(infoPtr, get_rect_cy(infoPtr, lpRect));
++    if (flags & RBSTR_CHANGERECT)
++    {
++        RECT client_rect;
++
++        GetClientRect(infoPtr->hwndSelf, &client_rect);
++        lpRect->bottom = lpRect->top + (client_rect.bottom - client_rect.top);
++    }
+     return TRUE;
+ }
+ 
+@@ -2973,10 +2984,6 @@ REBAR_Destroy (REBAR_INFO *infoPtr)
+     DPA_Destroy (infoPtr->bands);
+     infoPtr->bands = NULL;
+ 
+-    DestroyCursor (infoPtr->hcurArrow);
+-    DestroyCursor (infoPtr->hcurHorz);
+-    DestroyCursor (infoPtr->hcurVert);
+-    DestroyCursor (infoPtr->hcurDrag);
+     if (infoPtr->hDefaultFont) DeleteObject (infoPtr->hDefaultFont);
+     SetWindowLongPtrW (infoPtr->hwndSelf, 0, 0);
+ 
+@@ -3661,7 +3668,7 @@ REBAR_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+ 	    return REBAR_ShowBand (infoPtr, wParam, lParam);
+ 
+ 	case RB_SIZETORECT:
+-	    return REBAR_SizeToRect (infoPtr, (LPCRECT)lParam);
++	    return REBAR_SizeToRect (infoPtr, wParam, (LPRECT)lParam);
+ 
+ 
+ /*    Messages passed to parent */
+@@ -3744,6 +3751,8 @@ REBAR_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+ 
+         case WM_SYSCOLORCHANGE:
+             COMCTL32_RefreshSysColors();
++            infoPtr->clrBtnText = comctl32_color.clrBtnText;
++            infoPtr->clrBtnFace = comctl32_color.clrBtnFace;
+             return 0;
+ 
+ /*      case WM_VKEYTOITEM:     supported according to ControlSpy */
+diff --git a/include/commctrl.h b/include/commctrl.h
+index 5a67c12..a2c6924 100644
+--- a/include/commctrl.h
++++ b/include/commctrl.h
+@@ -1988,6 +1988,7 @@ static const WCHAR REBARCLASSNAMEW[] = { 'R','e','B','a','r',
+ #define RB_SETTEXTCOLOR         (WM_USER+21)
+ #define RB_GETTEXTCOLOR         (WM_USER+22)
+ #define RB_SIZETORECT           (WM_USER+23)
++#define RBSTR_CHANGERECT        0x0001 /* wParam of RB_SIZETORECT */
+ #define RB_BEGINDRAG            (WM_USER+24)
+ #define RB_ENDDRAG              (WM_USER+25)
+ #define RB_DRAGMOVE             (WM_USER+26)

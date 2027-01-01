@@ -558,3 +558,8 @@ wine-fixes/comdlg32-documents-folder.patch
 display/winex11-win32u-flush-direct-drawing.patch
 window/winex11-external-own-move-loop.patch
 wine-fixes/ntdll-battery-energy-units.patch
+wine-fixes/comctl32-rebar-size-colors-cursors.patch
+wine-fixes/comctl32-listview-header-hit-test.patch
+wine-fixes/comctl32-repaint-focus-timers.patch
+wine-fixes/comctl32-v6-listbox-typed-prefix.patch
+wine-fixes/comdlg32-printdlg-freed-printer.patch

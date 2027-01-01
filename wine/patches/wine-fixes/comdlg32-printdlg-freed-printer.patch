@@ -1,0 +1,75 @@
+From: the LiberNT contributors <https://github.com/LiberNT/LiberNT>
+Subject: [PATCH] comdlg32: Do not free a printer twice in the Print dialog.
+
+Wine before: when a printer could not be opened, PrintDlg kept pointers it
+had freed and freed them again; PageSetupDlg freed a converted DEVMODE
+with the wrong allocator.
+Change: clear the pointers, and copy the DEVMODE.
+Evidence: by reading.
+Scope: every program that uses Wine's own controls or dialogs.
+From: LiberNT commit edaa54f86, in files that stay under
+the LGPL 2.1 or later.
+---
+ dlls/comdlg32/printdlg.c | 21 ++++++++++++++++++---
+ 1 file changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/comdlg32/printdlg.c b/dlls/comdlg32/printdlg.c
+index 6fed7f1..e4070ee 100644
+--- a/dlls/comdlg32/printdlg.c
++++ b/dlls/comdlg32/printdlg.c
+@@ -1093,6 +1093,8 @@ static BOOL PRINTDLG_ChangePrinterA(HWND hDlg, char *name, PRINT_PTRA *PrintStru
+ 
+     free(PrintStructures->lpPrinterInfo);
+     free(PrintStructures->lpDriverInfo);
++    PrintStructures->lpPrinterInfo = NULL;
++    PrintStructures->lpDriverInfo = NULL;
+     if(!OpenPrinterA(name, &hprn, NULL)) {
+         ERR("Can't open printer %s\n", name);
+ 	return FALSE;
+@@ -1300,6 +1302,8 @@ static BOOL PRINTDLG_ChangePrinterW(HWND hDlg, WCHAR *name,
+ 
+     free(PrintStructures->lpPrinterInfo);
+     free(PrintStructures->lpDriverInfo);
++    PrintStructures->lpPrinterInfo = NULL;
++    PrintStructures->lpDriverInfo = NULL;
+     if(!OpenPrinterW(name, &hprn, NULL)) {
+         ERR("Can't open printer %s\n", debugstr_w(name));
+ 	return FALSE;
+@@ -2410,7 +2414,7 @@ BOOL WINAPI PrintDlgA(LPPRINTDLGA lppd)
+ 					   PrintDlgProcA,
+ 					   (LPARAM)PrintStructures));
+ 
+-	if(bRet) {
++	if(bRet && PrintStructures->lpPrinterInfo && PrintStructures->lpDriverInfo) {
+ 	    PRINTER_INFO_2A *pi = PrintStructures->lpPrinterInfo;
+ 	    DRIVER_INFO_3A *di = PrintStructures->lpDriverInfo;
+ 
+@@ -2546,7 +2550,7 @@ BOOL WINAPI PrintDlgW(LPPRINTDLGW lppd)
+ 					   PrintDlgProcW,
+ 					   (LPARAM)PrintStructures));
+ 
+-	if(bRet) {
++	if(bRet && PrintStructures->lpPrinterInfo && PrintStructures->lpDriverInfo) {
+ 	    PRINTER_INFO_2W *pi = PrintStructures->lpPrinterInfo;
+ 	    DRIVER_INFO_3W *di = PrintStructures->lpDriverInfo;
+ 
+@@ -2912,7 +2916,18 @@ static DEVMODEW *pagesetup_get_devmode(const pagesetup_data *data)
+         memcpy(ret, dm, dm->dmSize + dm->dmDriverExtra);
+     }
+     else
+-        ret = GdiConvertToDevmodeW((DEVMODEA *)dm);
++    {
++        DEVMODEW *converted = GdiConvertToDevmodeW((DEVMODEA *)dm);
++
++        ret = NULL;
++        if (converted)
++        {
++            ret = malloc(converted->dmSize + converted->dmDriverExtra);
++            if (ret)
++                memcpy(ret, converted, converted->dmSize + converted->dmDriverExtra);
++            HeapFree(GetProcessHeap(), 0, converted);
++        }
++    }
+ 
+     GlobalUnlock(data->u.dlgw->hDevMode);
+     return ret;

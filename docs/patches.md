@@ -162,6 +162,11 @@ LunaticOS から取り込んだもの、Windows 2000 のシェルのために足
 | `server-dump-deleted-keys` | server: SIGHUP で書き出すオブジェクトの一覧に、開いたまま削除されたレジストリのキーがあっても落ちない。セッションを強制終了したとき（`loginctl terminate-session` など）に wineserver が落ちていた | なし |
 | `comdlg32-documents-folder` | comdlg32: ファイルのダイアログは、作業フォルダーに選んだ種類のファイルが無ければ「マイ ドキュメント」で開く。前はどの種類でも（「すべてのファイル」でも）見ていたので、メモ帳の最初の「名前を付けて保存」がホームで開いた（LunaticOS L0052） | なし |
 | `ntdll-battery-energy-units` | ntdll: 容量を Wh で報告する電池（sysfs の `energy_full`、`energy_now`、`power_now`。ThinkPad やレッツノートなど）の残量を読む。前は `charge_*` だけを読み、こうした電池は `GetSystemPowerStatus` でいつも 100 % だった | すべて |
+| `comctl32-rebar-size-colors-cursors` | レバーの 4 つの修正: `RB_SIZETORECT` が `RBSTR_CHANGERECT` で決まった高さを返す、配色の変更で帯の色を更新する、`cyIntegral` の無い帯の高さを最小と最大の間に収める、共有のカーソルを破棄しない（LiberNT から） | すべて |
+| `comctl32-listview-header-hit-test` | リスト ビューの見出しの上の点を「上の外」ではなく `LVHT_NOWHERE` と答える。文字の高さが 0 のときに 0 で割らない（LiberNT から） | すべて |
+| `comctl32-repaint-focus-timers` | ステータス バーが動いた跡を描き直す、隠す指定のときツリー ビューのフォーカスの枠を描かない、消したツールのツールチップのタイマーを止める、カレンダーの「今日」でマウスの捕捉を先に放す（LiberNT から） | すべて |
+| `comctl32-v6-listbox-typed-prefix` | 並べ替えたリスト ボックスで、続けて打った文字を先頭の文字列として探す。開いたコンボ ボックスは打っても閉じない。`LB_SETTOPINDEX` は範囲の外を断り、上に開く一覧は高さを保つ（LiberNT から） | すべて |
+| `comdlg32-printdlg-freed-printer` | 印刷のダイアログが、開けないプリンターの情報を二重に解放しない。ページ設定の DEVMODE を正しい方法で解放する（LiberNT から） | すべて |
 
 ### `shell-base`: 外部シェルの基盤
 

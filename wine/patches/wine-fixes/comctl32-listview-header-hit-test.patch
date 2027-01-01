@@ -1,0 +1,49 @@
+From: the LiberNT contributors <https://github.com/LiberNT/LiberNT>
+Subject: [PATCH] comctl32: A point over the header is not above a list view.
+
+Windows behavior: LVHT_ABOVE means above the client area; over the header
+the answer is LVHT_NOWHERE.
+Wine before: LVM_HITTEST compared with the top of the items, below the
+header. The label of an icon could also divide by a zero text height
+after a failed font query.
+Change: both.
+Evidence: tests/common-controls.c (the header; the division by reading).
+Scope: every program that uses Wine's own controls or dialogs.
+From: LiberNT commits 978874856, b4443c891, in files that stay under
+the LGPL 2.1 or later.
+---
+ dlls/comctl32/listview.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/comctl32/listview.c b/dlls/comctl32/listview.c
+index 4db98ce..8150fdc 100644
+--- a/dlls/comctl32/listview.c
++++ b/dlls/comctl32/listview.c
+@@ -2659,7 +2659,8 @@ calc_label:
+ 		         infoPtr->iconSize.cy + ICON_BOTTOM_PADDING;
+ 	    Label.right = Label.left + labelSize.cx;
+ 	    Label.bottom = Label.top + infoPtr->nItemHeight;
+-	    if (!oversizedBox && labelSize.cy > infoPtr->ntmHeight)
++	    /* ntmHeight stays 0 when the text-metrics query failed at creation. */
++	    if (!oversizedBox && infoPtr->ntmHeight > 0 && labelSize.cy > infoPtr->ntmHeight)
+ 	    {
+ 		labelSize.cy = min(Box.bottom - Label.top, labelSize.cy);
+ 		labelSize.cy /= infoPtr->ntmHeight;
+@@ -8064,10 +8065,16 @@ static INT LISTVIEW_HitTest(const LISTVIEW_INFO *infoPtr, LPLVHITTESTINFO lpht,
+ 	else if (infoPtr->rcList.right < lpht->pt.x)
+ 	    lpht->flags |= LVHT_TORIGHT;
+ 
+-	if (infoPtr->rcList.top > lpht->pt.y)
++	/* The header is inside the client area: a point over it is not above the control, and no item is there */
++	if (lpht->pt.y < 0)
+ 	    lpht->flags |= LVHT_ABOVE;
+ 	else if (infoPtr->rcList.bottom < lpht->pt.y)
+ 	    lpht->flags |= LVHT_BELOW;
++	else if (lpht->pt.y < infoPtr->rcList.top && !lpht->flags)
++	{
++	    lpht->flags = LVHT_NOWHERE;
++	    return -1;
++	}
+     }
+ 
+     /* even if item is invalid try to find subitem */

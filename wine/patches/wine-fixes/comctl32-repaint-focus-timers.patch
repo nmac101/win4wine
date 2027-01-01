@@ -1,0 +1,77 @@
+From: the LiberNT contributors <https://github.com/LiberNT/LiberNT>
+Subject: [PATCH] comctl32: Status bar repaint, tree view focus cue, tooltip timers.
+
+Wine before: a status bar that moved when its window grew left its old
+picture behind; a tree view drew its focus rectangle although the UI
+state hides it (UISF_HIDEFOCUS); the timers of a tooltip ran on after its
+tool was deleted; a click on the month calendar's today link repainted
+while the mouse was still captured.
+Change: each of the four.
+Evidence: tests/common-controls.c (status bar and tree view; the others
+by reading).
+Scope: every program that uses Wine's own controls or dialogs.
+From: LiberNT commits 4ae920a13, 442d0591e, cd290b55b, 2a09f6dd5, in files that stay under
+the LGPL 2.1 or later.
+---
+ dlls/comctl32/monthcal.c | 1 +
+ dlls/comctl32/status.c   | 2 +-
+ dlls/comctl32/tooltips.c | 4 ++++
+ dlls/comctl32/treeview.c | 3 ++-
+ 4 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/comctl32/monthcal.c b/dlls/comctl32/monthcal.c
+index c814998..cabea76 100644
+--- a/dlls/comctl32/monthcal.c
++++ b/dlls/comctl32/monthcal.c
+@@ -2222,6 +2222,7 @@ MONTHCAL_LButtonDown(MONTHCAL_INFO *infoPtr, LPARAM lParam)
+   }
+   case MCHT_TODAYLINK:
+   {
++    ReleaseCapture();
+     if (infoPtr->dwStyle & MCS_MULTISELECT)
+     {
+         SYSTEMTIME range[2];
+diff --git a/dlls/comctl32/status.c b/dlls/comctl32/status.c
+index 7d60444..d506ada 100644
+--- a/dlls/comctl32/status.c
++++ b/dlls/comctl32/status.c
+@@ -1100,7 +1100,7 @@ STATUSBAR_WMSize (STATUS_INFO *infoPtr, WORD flags)
+     width = parent_rect.right - parent_rect.left;
+     x = parent_rect.left;
+     y = parent_rect.bottom - infoPtr->height;
+-    MoveWindow(infoPtr->Self, x, y, width, infoPtr->height, FALSE);
++    MoveWindow(infoPtr->Self, x, y, width, infoPtr->height, TRUE);
+     STATUSBAR_SetPartBounds (infoPtr);
+     InvalidateRect(infoPtr->Self, NULL, FALSE);
+     return TRUE;
+diff --git a/dlls/comctl32/tooltips.c b/dlls/comctl32/tooltips.c
+index 876736b..b7215cd 100644
+--- a/dlls/comctl32/tooltips.c
++++ b/dlls/comctl32/tooltips.c
+@@ -1233,8 +1233,12 @@ TOOLTIPS_DelToolT (TOOLTIPS_INFO *infoPtr, const TTTOOLINFOW *ti, BOOL isW)
+ 
+     /* destroying tool that mouse was on on last relayed mouse move */
+     if (infoPtr->nTool == nTool)
++    {
++        KillTimer(infoPtr->hwndSelf, ID_TIMERSHOW);
++        KillTimer(infoPtr->hwndSelf, ID_TIMERLEAVE);
+         /* -1 means no current tool (0 means first tool) */
+         infoPtr->nTool = -1;
++    }
+     else if (infoPtr->nTool > nTool)
+         infoPtr->nTool--;
+ 
+diff --git a/dlls/comctl32/treeview.c b/dlls/comctl32/treeview.c
+index c4b9aea..8262104 100644
+--- a/dlls/comctl32/treeview.c
++++ b/dlls/comctl32/treeview.c
+@@ -2729,7 +2729,8 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
+ 	    SetTextAlign(hdc, align);
+ 
+ 	    /* Draw focus box around the selected item */
+-	    if ((item == infoPtr->selectedItem) && inFocus)
++	    if ((item == infoPtr->selectedItem) && inFocus &&
++	        !(SendMessageW(infoPtr->hwnd, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+ 	    {
+ 		DrawFocusRect(hdc,&rcText);
+ 	    }

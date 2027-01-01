@@ -1,0 +1,136 @@
+From: the LiberNT contributors <https://github.com/LiberNT/LiberNT>
+Subject: [PATCH] comctl32_v6: Search a sorted list box by the typed prefix.
+
+Windows behavior: with version 6 controls, typing "al" in a sorted list
+box selects the first item that starts with "al"; the prefix is forgotten
+after four double-click times. Typing does not roll up a dropped combo
+box. LB_SETTOPINDEX refuses an index outside the list, and a list that
+opens upwards keeps its height.
+Wine before: every character started a new search after the focused item,
+so "al" selected an item starting with "l".
+Change: as Windows. LB_SETTOPINDEX is Wine commit 27ee4f5db28c.
+Evidence: tests/common-controls.c (typing and LB_SETTOPINDEX; the others
+by reading).
+Scope: every program that uses Wine's own controls or dialogs.
+From: LiberNT commits 0bdc21019, 248b260a2, fc408c6cc, in files that stay under
+the LGPL 2.1 or later.
+---
+ dlls/comctl32_v6/combo.c   |  2 +-
+ dlls/comctl32_v6/listbox.c | 32 +++++++++++++++++++++++++++++++-
+ 2 files changed, 32 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/comctl32_v6/combo.c b/dlls/comctl32_v6/combo.c
+index 80de241..143d1c9 100644
+--- a/dlls/comctl32_v6/combo.c
++++ b/dlls/comctl32_v6/combo.c
+@@ -1089,7 +1089,7 @@ static void CBDropDown( LPHEADCOMBO lphc )
+    if (r.bottom > mon_info.rcWork.bottom)
+    {
+        r.top = max( rect.top - nDroppedHeight, mon_info.rcWork.top );
+-       r.bottom = min( r.top + nDroppedHeight, mon_info.rcWork.bottom );
++       r.bottom = r.top + nDroppedHeight;
+    }
+ 
+    SetWindowPos( lphc->hWndLBox, HWND_TOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,
+diff --git a/dlls/comctl32_v6/listbox.c b/dlls/comctl32_v6/listbox.c
+index 1c57f1d..bb7ea51 100644
+--- a/dlls/comctl32_v6/listbox.c
++++ b/dlls/comctl32_v6/listbox.c
+@@ -44,6 +44,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(listbox);
+ 
+ /* Listbox system timer id */
+ #define LB_TIMER_ID  2
++#define LB_SEARCH_TIMER_ID  3
+ 
+ /* flag listbox changed while setredraw false - internal style */
+ #define LBS_DISPLAYCHANGED 0x80000000
+@@ -91,6 +92,8 @@ typedef struct
+     HFONT       font;           /* Current font */
+     LCID        locale;         /* Current locale for string comparisons */
+     HEADCOMBO  *lphc;           /* ComboLBox */
++    WCHAR       search[256];
++    INT         search_len;
+ } LB_DESCR;
+ 
+ 
+@@ -2524,6 +2527,18 @@ static LRESULT LISTBOX_HandleChar( LB_DESCR *descr, WCHAR charW )
+                                 (LPARAM)descr->self );
+         if (caret == -2) return 0;
+     }
++    if (caret == -1 && (descr->style & LBS_SORT) && HAS_STRINGS(descr))
++    {
++        SetSystemTimer( descr->self, LB_SEARCH_TIMER_ID, 4 * GetDoubleClickTime(), 0 );
++        if (descr->search_len < ARRAY_SIZE(descr->search) - 1)
++        {
++            descr->search[descr->search_len] = charW;
++            descr->search[descr->search_len + 1] = 0;
++            caret = LISTBOX_FindString( descr, -1, descr->search, FALSE );
++            if (caret != -1) descr->search_len++;
++        }
++        if (caret == -1) return 0;
++    }
+     if (caret == -1)
+         caret = LISTBOX_FindString( descr, descr->focus_item, str, FALSE);
+     if (caret != -1)
+@@ -2532,7 +2547,11 @@ static LRESULT LISTBOX_HandleChar( LB_DESCR *descr, WCHAR charW )
+            LISTBOX_SetSelection( descr, caret, TRUE, FALSE);
+         LISTBOX_MoveCaret( descr, caret, TRUE );
+         if ((descr->style & LBS_NOTIFY) && descr->nb_items)
++        {
++            if (descr->lphc && IsWindowVisible( descr->self ))
++                descr->lphc->wState |= CBF_NOROLLUP;
+             SEND_NOTIFICATION( descr, LBN_SELCHANGE );
++        }
+     }
+     return 0;
+ }
+@@ -2566,6 +2585,7 @@ static BOOL LISTBOX_Create( HWND hwnd, LPHEADCOMBO lphc )
+     descr->item_height   = 1;
+     descr->page_size     = 1;
+     descr->column_width  = 150;
++    descr->search_len    = 0;
+     descr->horz_extent   = 0;
+     descr->horz_pos      = 0;
+     descr->nb_tabs       = 0;
+@@ -2804,6 +2824,8 @@ static LRESULT CALLBACK LISTBOX_WindowProc( HWND hwnd, UINT msg, WPARAM wParam,
+         return descr->focus_item;
+ 
+     case LB_SETTOPINDEX:
++        if (((INT)wParam < 0) || ((INT)wParam >= descr->nb_items))
++            return LB_ERR;
+         return LISTBOX_SetTopItem( descr, wParam, TRUE );
+ 
+     case LB_SETCOLUMNWIDTH:
+@@ -2852,9 +2874,10 @@ static LRESULT CALLBACK LISTBOX_WindowProc( HWND hwnd, UINT msg, WPARAM wParam,
+ 
+     case LB_SETCURSEL:
+         if (IS_MULTISELECT(descr)) return LB_ERR;
++        if ((descr->style & LBS_NOSEL) && (INT)wParam >= descr->nb_items) return LB_ERR;
+         LISTBOX_SetCaretIndex( descr, wParam, TRUE );
+         ret = LISTBOX_SetSelection( descr, wParam, TRUE, FALSE );
+-	if (ret != LB_ERR) ret = descr->selected_item;
++	if (ret != LB_ERR || ((descr->style & LBS_NOSEL) && (INT)wParam >= 0)) ret = descr->selected_item;
+ 	return ret;
+ 
+     case LB_GETSELCOUNT:
+@@ -2921,6 +2944,7 @@ static LRESULT CALLBACK LISTBOX_WindowProc( HWND hwnd, UINT msg, WPARAM wParam,
+         return LISTBOX_SetTabStops( descr, wParam, (LPINT)lParam );
+ 
+     case LB_CARETON:
++        descr->search_len = 0;
+         if (descr->caret_on)
+             return LB_OKAY;
+         descr->caret_on = TRUE;
+@@ -3093,6 +3117,12 @@ static LRESULT CALLBACK LISTBOX_WindowProc( HWND hwnd, UINT msg, WPARAM wParam,
+         return LISTBOX_HandleChar( descr, wParam );
+ 
+     case WM_SYSTIMER:
++        if (wParam == LB_SEARCH_TIMER_ID)
++        {
++            KillSystemTimer( descr->self, LB_SEARCH_TIMER_ID );
++            descr->search_len = 0;
++            return 0;
++        }
+         return LISTBOX_HandleSystemTimer( descr );
+     case WM_ERASEBKGND:
+         if ((IS_OWNERDRAW(descr)) && !(descr->style & LBS_DISPLAYCHANGED))
